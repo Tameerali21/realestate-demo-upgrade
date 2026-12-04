@@ -151,7 +151,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz
     step: 0,
     booking: {},
     ah: {},
@@ -161,6 +161,7 @@
     investquiz: {},
     downsizingquiz: {},
     luxuryquiz: {},
+    foreclosurequiz: {},
     lastTopic: null
   };
 
@@ -359,7 +360,8 @@
       { label: '&#128666; 60-sec relocation quiz', value: 'relocation quiz' },
       { label: '&#128200; 60-sec investment quiz', value: 'investment quiz' },
       { label: '&#127968; 60-sec downsizing quiz', value: 'downsizing quiz' },
-      { label: '&#128081; 60-sec luxury quiz', value: 'luxury quiz' }
+      { label: '&#128081; 60-sec luxury quiz', value: 'luxury quiz' },
+      { label: '&#127962; 60-sec foreclosure quiz', value: 'foreclosure quiz' }
     ];
   }
 
@@ -1157,6 +1159,105 @@
     ]);
   }
 
+  /* ---------- 60-second foreclosure quiz (2026-12-04 nightly upgrade, hotel 8th-quiz pattern) ----------
+     First demo with an EIGHTH quiz (hotel got the first on 2026-12-03).
+     HONESTY (hard rule): Sofia NEVER invents prices, home values, sold stats,
+     availability, or guarantees — the quiz promises a personalized foreclosure
+     plan built around the visitor's situation + timeline, plus off-market
+     distressed previews and an exact written market snapshot AT THE
+     CONSULTATION, nothing more.
+     ROUTER AUDIT 2026-12-04: candidates were 'foreclosure quiz', 'mortgage quiz',
+     'rental quiz', 'valuation quiz', 'new-home quiz', 'condo quiz'. 'foreclosure quiz' is
+     cleanest: the word 'foreclosure' appears NOWHERE else in this file or the
+     landing page as code — no router keyword, no chip label, no copy — except
+     one pre-existing documentation comment in the has() doc above ("foreclosure"
+     must not trip a "close" keyword), which matches nothing. No router keyword
+     matches 'foreclos' as a word-start prefix, and the 'close' hours keyword
+     cannot match inside 'foreclosure' anyway ('foreclosure' contains no 'close'
+     substring at all, and word-start matching needs a non-letter before the
+     keyword). So bare 'foreclosure' / 'foreclosures' / "i'm facing foreclosure" /
+     'foreclosure homes' all reach the graceful fallback, never a quiz.
+     Rejected: 'mortgage quiz' ('mortgage' is a live info-branch keyword in the
+     pre-approval branch, and the buyer quiz already covers pre-approval);
+     'valuation quiz' ('valu' is a live info-branch keyword, and the seller quiz
+     already covers valuations); 'rental quiz' ('Rental income' is an
+     investment-quiz Q1 chip, topical overlap with the investment quiz);
+     'new-home quiz' (hyphenated chip value, topical overlap with the buyer
+     quiz); 'condo quiz' (topical overlap with the buyer quiz and the seller
+     quiz's 'Condo' chip). Note: as full 'X quiz' phrases, 'rental quiz',
+     'new-home quiz' and 'condo quiz' fall into the buyer quiz's word-start
+     'quiz' catch-all (pre-existing router behavior) — only their BARE keywords
+     reach the graceful fallback. The chip value 'foreclosure quiz' contains
+     'quiz', so the buyer quiz's word-start 'quiz' match would hijack it (the
+     2026-10-20 'buy' bug class) — hence the foreclosure trigger sits FIRST
+     among quiz triggers, before the luxury trigger AND the buyer quiz. Bare
+     'quiz' still starts the buyer quiz; bare 'foreclosure' reaches the graceful
+     fallback, never a quiz. */
+  var FORECLOSURE_SITUATIONS = ['Pre-foreclosure', 'Bank-owned (REO)', 'Auction', 'Short sale'];
+  var FORECLOSURE_TIMELINES = ['ASAP', '1–3 months', '3–6 months', 'Just exploring'];
+
+  function startForeclosureQuiz() {
+    S.mode = 'foreclosurequiz'; S.step = 0; S.foreclosurequiz = {};
+    return say('<b>&#127962; The 60-second foreclosure quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>foreclosure profile</b> &mdash; then ' + escapeHtml(BIZ.host) + ' puts together a <b>personalized foreclosure plan</b> built around your situation and timeline &mdash; off-market distressed previews, plus an exact written market snapshot at the consultation. No spam, no guesswork.<br><br>' +
+      '<b>First: what&rsquo;s your situation?</b>',
+      FORECLOSURE_SITUATIONS.map(function (c) { return { label: c }; }));
+  }
+
+  function foreclosureQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.foreclosurequiz.situation = canonChoice(t, FORECLOSURE_SITUATIONS); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.foreclosurequiz.situation) + '</b>. &#127962;<br><br><b>And your timeline?</b>',
+        FORECLOSURE_TIMELINES.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.foreclosurequiz.timeline = canonChoice(t, FORECLOSURE_TIMELINES); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.foreclosurequiz.timeline) + '</b> it is. &#127962;<br><br><b>What&rsquo;s your name</b> for the foreclosure profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the foreclosure profile?');
+      }
+      S.foreclosurequiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your foreclosure plan to?');
+    }
+    if (S.step === 3) {
+      var digits = digitsOf(t);
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.foreclosurequiz.phone = t;
+      return finishForeclosureQuiz();
+    }
+  }
+
+  function finishForeclosureQuiz() {
+    var q = S.foreclosurequiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Foreclosure quiz — qualified lead',
+      details: 'Situation ' + q.situation + ' · Timeline ' + q.timeline,
+      source: 'foreclosure quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.foreclosurequiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#127962;<br><br>Here&rsquo;s your foreclosure profile:' },
+      {
+        dash: [
+          ['Situation', q.situation],
+          ['Timeline', q.timeline]
+        ]
+      },
+      {
+        html: '<b>' + escapeHtml(BIZ.host) + '</b> will put together your <b>personalized foreclosure plan</b> built around <b>' + escapeHtml(q.situation) + '</b> and your <b>' + escapeHtml(q.timeline) + '</b> timeline &mdash; off-market distressed previews, plus an exact written market snapshot at the consultation &mdash; and send it to your number. ' +
+          'No invented promises here &mdash; your plan is built around your situation and timeline, and the consultation itself is where ' + escapeHtml(BIZ.host) + ' confirms the details with you. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1170,7 +1271,12 @@
     if (S.mode === 'investquiz') return investQuizStep(text);
     if (S.mode === 'downsizingquiz') return downsizingQuizStep(text);
     if (S.mode === 'luxuryquiz') return luxuryQuizStep(text);
-    /* 60-sec luxury quiz trigger FIRST among quiz triggers (see audit above):
+    if (S.mode === 'foreclosurequiz') return foreclosureQuizStep(text);
+    /* 60-sec foreclosure quiz trigger FIRST among quiz triggers (see audit above):
+       before the luxury trigger AND the buyer quiz's word-start 'quiz'
+       match, which would otherwise hijack the 'foreclosure quiz' chip value. */
+    if (has(t, 'foreclosure quiz')) return startForeclosureQuiz();
+    /* 60-sec luxury quiz trigger (foreclosure sits first; see audit above):
        before the downsizing trigger AND the buyer quiz's word-start 'quiz'
        match, which would otherwise hijack the 'luxury quiz' chip value. */
     if (has(t, 'luxury quiz')) return startLuxuryQuiz();
