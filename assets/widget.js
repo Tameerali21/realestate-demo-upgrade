@@ -151,7 +151,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz | commercialquiz
     step: 0,
     booking: {},
     ah: {},
@@ -162,6 +162,7 @@
     downsizingquiz: {},
     luxuryquiz: {},
     foreclosurequiz: {},
+    commercialquiz: {},
     lastTopic: null
   };
 
@@ -361,7 +362,8 @@
       { label: '&#128200; 60-sec investment quiz', value: 'investment quiz' },
       { label: '&#127968; 60-sec downsizing quiz', value: 'downsizing quiz' },
       { label: '&#128081; 60-sec luxury quiz', value: 'luxury quiz' },
-      { label: '&#127962; 60-sec foreclosure quiz', value: 'foreclosure quiz' }
+      { label: '&#127962; 60-sec foreclosure quiz', value: 'foreclosure quiz' },
+      { label: '&#127970; 60-sec commercial quiz', value: 'commercial quiz' }
     ];
   }
 
@@ -1258,6 +1260,106 @@
     ]);
   }
 
+  /* ---------- 60-second commercial quiz (2026-12-09 nightly upgrade, hotel 9th-quiz pattern) ----------
+     Second demo with a NINTH quiz (hotel got the first on 2026-12-08).
+     HONESTY (hard rule): Sofia NEVER invents prices, home values, sold stats,
+     or promises — the quiz promises a personalized commercial plan built
+     around the visitor's property type + goal, plus off-market commercial
+     previews and an exact written market snapshot AT THE CONSULTATION,
+     nothing more.
+     ROUTER AUDIT 2026-12-09: candidates were 'commercial quiz', 'open-house quiz',
+     'rental quiz', 'land quiz', 'first-time buyer quiz', 'new construction quiz'.
+     'commercial quiz' is cleanest: the word 'commercial' appears NOWHERE else
+     in this file or the landing page — no router keyword, no chip label, no
+     copy — so no earlier branch can match it and bare 'commercial' reaches the
+     graceful fallback. Note the commission branch keyword 'commission' cannot
+     match inside 'commercial' (different word), and the hours branch 'close'
+     cannot match either. Rejected: 'open-house quiz' ('open house' /
+     'open-house' is a live info branch, but it sits AFTER the buyer quiz's
+     word-start 'quiz' match, so the full phrase falls into the buyer-quiz
+     catch-all — only bare 'open house' answers the Saturday open-house
+     question); 'first-time buyer quiz' ('first-time' /
+     'first time' / 'first buyer' is a live info branch, and 'buy' would match
+     too); 'rental quiz' ('Rental income' is an investment-quiz Q1 chip,
+     topical overlap with the investment quiz); 'land quiz' ('Land / lot' is a
+     seller-quiz Q1 chip, topical overlap with the seller quiz, and land buyers
+     blur into the buyer quiz); 'new construction quiz' (topical overlap with
+     the buyer quiz — the listings branch already features a new build — and
+     the 'new in town' relocation keyword sits nearby). Note: as full 'X quiz'
+     phrases, 'rental quiz', 'land quiz', 'new construction quiz' and
+     'open-house quiz' fall into
+     the buyer quiz's word-start 'quiz' catch-all (pre-existing router
+     behavior) — only their BARE keywords reach the graceful fallback. The chip
+     value 'commercial quiz' contains 'quiz', so the buyer quiz's word-start
+     'quiz' match would hijack it (the 2026-10-20 'buy' bug class) — hence the
+     commercial trigger sits FIRST among quiz triggers, before the foreclosure
+     trigger AND the buyer quiz. Bare 'quiz' still starts the buyer quiz; bare
+     'commercial' reaches the graceful fallback, never a quiz. */
+  var COMMERCIAL_PROPERTIES = ['Office space', 'Retail storefront', 'Warehouse or industrial', 'Multi-family building'];
+  var COMMERCIAL_GOALS = ['Lease a space', 'Buy a property', 'Sell a property', 'Invest in commercial'];
+
+  function startCommercialQuiz() {
+    S.mode = 'commercialquiz'; S.step = 0; S.commercialquiz = {};
+    return say('<b>&#127970; The 60-second commercial quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>commercial profile</b> &mdash; then ' + escapeHtml(BIZ.host) + ' puts together a <b>personalized commercial plan</b> built around your property type and goal &mdash; off-market commercial previews, plus an exact written market snapshot at the consultation. No spam, no guesswork.<br><br>' +
+      '<b>First: what kind of commercial space are you looking for?</b>',
+      COMMERCIAL_PROPERTIES.map(function (c) { return { label: c }; }));
+  }
+
+  function commercialQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.commercialquiz.property = canonChoice(t, COMMERCIAL_PROPERTIES); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.commercialquiz.property) + '</b>. &#127970;<br><br><b>And your goal?</b>',
+        COMMERCIAL_GOALS.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.commercialquiz.goal = canonChoice(t, COMMERCIAL_GOALS); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.commercialquiz.goal) + '</b> it is. &#127970;<br><br><b>What&rsquo;s your name</b> for the commercial profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the commercial profile?');
+      }
+      S.commercialquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your commercial plan to?');
+    }
+    if (S.step === 3) {
+      var digits = digitsOf(t);
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.commercialquiz.phone = t;
+      return finishCommercialQuiz();
+    }
+  }
+
+  function finishCommercialQuiz() {
+    var q = S.commercialquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Commercial quiz — qualified lead',
+      details: 'Property ' + q.property + ' · Goal ' + q.goal,
+      source: 'commercial quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.commercialquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#127970;<br><br>Here&rsquo;s your commercial profile:' },
+      {
+        dash: [
+          ['Property', q.property],
+          ['Goal', q.goal]
+        ]
+      },
+      {
+        html: '<b>' + escapeHtml(BIZ.host) + '</b> will put together your <b>personalized commercial plan</b> built around <b>' + escapeHtml(q.property) + '</b> and your <b>' + escapeHtml(q.goal) + '</b> goal &mdash; off-market commercial previews, plus an exact written market snapshot at the consultation &mdash; and send it to your number. ' +
+          'No invented promises here &mdash; your plan is built around your property and goal, and the consultation itself is where ' + escapeHtml(BIZ.host) + ' confirms the details with you. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1272,6 +1374,11 @@
     if (S.mode === 'downsizingquiz') return downsizingQuizStep(text);
     if (S.mode === 'luxuryquiz') return luxuryQuizStep(text);
     if (S.mode === 'foreclosurequiz') return foreclosureQuizStep(text);
+    if (S.mode === 'commercialquiz') return commercialQuizStep(text);
+    /* 60-sec commercial quiz trigger FIRST among quiz triggers (see audit above):
+       before the foreclosure trigger AND the buyer quiz's word-start 'quiz'
+       match, which would otherwise hijack the 'commercial quiz' chip value. */
+    if (has(t, 'commercial quiz')) return startCommercialQuiz();
     /* 60-sec foreclosure quiz trigger FIRST among quiz triggers (see audit above):
        before the luxury trigger AND the buyer quiz's word-start 'quiz'
        match, which would otherwise hijack the 'foreclosure quiz' chip value. */
