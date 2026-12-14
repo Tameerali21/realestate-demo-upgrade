@@ -151,7 +151,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz | commercialquiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz | commercialquiz | secondhomequiz
     step: 0,
     booking: {},
     ah: {},
@@ -163,6 +163,7 @@
     luxuryquiz: {},
     foreclosurequiz: {},
     commercialquiz: {},
+    secondhomequiz: {},
     lastTopic: null
   };
 
@@ -363,7 +364,8 @@
       { label: '&#127968; 60-sec downsizing quiz', value: 'downsizing quiz' },
       { label: '&#128081; 60-sec luxury quiz', value: 'luxury quiz' },
       { label: '&#127962; 60-sec foreclosure quiz', value: 'foreclosure quiz' },
-      { label: '&#127970; 60-sec commercial quiz', value: 'commercial quiz' }
+      { label: '&#127970; 60-sec commercial quiz', value: 'commercial quiz' },
+      { label: '&#127794; 60-sec second-home quiz', value: 'second-home quiz' }
     ];
   }
 
@@ -1360,6 +1362,99 @@
     ]);
   }
 
+  /* ---------- 60-second second-home quiz (2026-12-14 nightly upgrade, hotel 10th-quiz pattern) ----------
+     Second demo with a TENTH quiz (hotel got the first on 2026-12-13).
+     HONESTY (hard rule): Sofia NEVER invents prices, home values, sold stats,
+     availability, listings, or guarantees — the quiz promises a personalized
+     second-home plan built around the visitor's preferred type + intended use,
+     plus off-market second-home previews and an exact written market snapshot
+     AT THE CONSULTATION, nothing more.
+     ROUTER AUDIT 2026-12-14: candidates were 'waterfront quiz', 'condo quiz',
+     'second-home quiz', 'staging quiz', 'cabin quiz', 'townhouse quiz',
+     'probate quiz', 'fixer-upper quiz', 'acreage quiz'. 'second-home quiz' is
+     cleanest: the phrases 'second-home' and 'second home' appear NOWHERE else
+     in this file or the landing page — no router keyword, no chip label, no
+     copy — so no earlier branch can match the trigger phrase and bare
+     'second-home' / 'second home' reach the graceful fallback. Rejected:
+     'waterfront quiz' ('Waterfront home' is a luxury-quiz Q1 chip);
+     'condo quiz' ('Condo' is a seller-quiz Q1 chip, 'Condo or townhouse' a
+     downsizing Q1 chip, 'Luxury condo' a luxury Q1 chip); 'staging quiz'
+     ('staging' is live selling/commission copy); 'townhouse quiz'
+     ('Townhouse' is a seller-quiz Q1 chip and 'Condo or townhouse' a
+     downsizing Q1 chip). 'cabin', 'probate', 'fixer-upper' and 'acreage'
+     are also absent, but second-home is the broader, higher-intent buyer
+     segment for this brokerage and was preferred in the audit order.
+     The chip value 'second-home quiz' contains 'quiz', so the buyer quiz's
+     word-start 'quiz' match would hijack it (the 2026-10-20 'buy' bug
+     class) — hence the second-home trigger sits FIRST among quiz triggers,
+     before the commercial trigger AND the buyer quiz. The 'second home quiz'
+     spelling rides the same trigger. Bare 'quiz' still starts the buyer
+     quiz; bare 'second-home' reaches the graceful fallback, never a quiz. */
+  var SECONDHOME_TYPES = ['Weekend getaway', 'Mountain retreat', 'Lake house', 'Family gathering place'];
+  var SECONDHOME_USES = ['Personal use only', 'Rent it out sometimes', 'Future retirement home', 'Host family and friends'];
+
+  function startSecondHomeQuiz() {
+    S.mode = 'secondhomequiz'; S.step = 0; S.secondhomequiz = {};
+    return say('<b>&#127794; The 60-second second-home quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>second-home profile</b> &mdash; then ' + escapeHtml(BIZ.host) + ' puts together a <b>personalized second-home plan</b> built around your preferred type and intended use &mdash; off-market second-home previews, plus an exact written market snapshot at the consultation. No spam, no guesswork.<br><br>' +
+      '<b>First: what kind of second home are you picturing?</b>',
+      SECONDHOME_TYPES.map(function (c) { return { label: c }; }));
+  }
+
+  function secondHomeQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.secondhomequiz.type = canonChoice(t, SECONDHOME_TYPES); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.secondhomequiz.type) + '</b>. &#127794;<br><br><b>And how will you mainly use it?</b>',
+        SECONDHOME_USES.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.secondhomequiz.use = canonChoice(t, SECONDHOME_USES); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.secondhomequiz.use) + '</b> it is. &#127794;<br><br><b>What&rsquo;s your name</b> for the second-home profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the second-home profile?');
+      }
+      S.secondhomequiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your second-home plan to?');
+    }
+    if (S.step === 3) {
+      var digits = digitsOf(t);
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.secondhomequiz.phone = t;
+      return finishSecondHomeQuiz();
+    }
+  }
+
+  function finishSecondHomeQuiz() {
+    var q = S.secondhomequiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Second-home quiz — qualified lead',
+      details: 'Type ' + q.type + ' · Use ' + q.use,
+      source: 'second-home quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.secondhomequiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#127794;<br><br>Here&rsquo;s your second-home profile:' },
+      {
+        dash: [
+          ['Type', q.type],
+          ['Use', q.use]
+        ]
+      },
+      {
+        html: '<b>' + escapeHtml(BIZ.host) + '</b> will put together your <b>personalized second-home plan</b> built around a <b>' + escapeHtml(q.type) + '</b> for <b>' + escapeHtml(q.use) + '</b> &mdash; off-market second-home previews, plus an exact written market snapshot at the consultation &mdash; and send it to your number. ' +
+          'No invented promises here &mdash; your plan is built around your type and intended use, and the consultation itself is where ' + escapeHtml(BIZ.host) + ' confirms the details with you. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1375,7 +1470,12 @@
     if (S.mode === 'luxuryquiz') return luxuryQuizStep(text);
     if (S.mode === 'foreclosurequiz') return foreclosureQuizStep(text);
     if (S.mode === 'commercialquiz') return commercialQuizStep(text);
-    /* 60-sec commercial quiz trigger FIRST among quiz triggers (see audit above):
+    if (S.mode === 'secondhomequiz') return secondHomeQuizStep(text);
+    /* 60-sec second-home quiz trigger FIRST among quiz triggers (see audit above):
+       before the commercial trigger AND the buyer quiz's word-start 'quiz'
+       match, which would otherwise hijack the 'second-home quiz' chip value. */
+    if (has(t, 'second-home quiz', 'second home quiz')) return startSecondHomeQuiz();
+    /* 60-sec commercial quiz trigger (second-home sits first; see audit above):
        before the foreclosure trigger AND the buyer quiz's word-start 'quiz'
        match, which would otherwise hijack the 'commercial quiz' chip value. */
     if (has(t, 'commercial quiz')) return startCommercialQuiz();
