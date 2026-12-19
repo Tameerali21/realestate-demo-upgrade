@@ -131,13 +131,13 @@
       var when = l.at
         ? '<time datetime="' + escapeHtml(l.at) + '">' + escapeHtml(fmtLeadTime(l.at)) + '</time>'
         : '&mdash;';
-      var detail = (l.details && l.details !== '\u2014' && l.details !== '-')
+      var detail = (l.details && l.details !== '—' && l.details !== '-')
         ? '<div class="lead-detail">&ldquo;' + escapeHtml(l.details) + '&rdquo;</div>'
         : '';
       return '<div class="lead-row">' +
-        '<span class="lead-name">' + escapeHtml(l.name || '\u2014') + '</span>' +
+        '<span class="lead-name">' + escapeHtml(l.name || '—') + '</span>' +
         '<span class="lead-tag">' + escapeHtml(l.topic || 'Lead') + '</span>' +
-        '<span class="lead-phone">' + escapeHtml(l.phone || '\u2014') + '</span>' +
+        '<span class="lead-phone">' + escapeHtml(l.phone || '—') + '</span>' +
         '<span class="lead-src">' + escapeHtml(l.source || '') + '</span>' +
         '<div class="lead-when">Captured ' + when + '</div>' +
         detail +
@@ -151,7 +151,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz | commercialquiz | secondhomequiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz | commercialquiz | secondhomequiz | multigenerationalquiz
     step: 0,
     booking: {},
     ah: {},
@@ -164,6 +164,7 @@
     foreclosurequiz: {},
     commercialquiz: {},
     secondhomequiz: {},
+    multigenerationalquiz: {},
     lastTopic: null
   };
 
@@ -365,7 +366,8 @@
       { label: '&#128081; 60-sec luxury quiz', value: 'luxury quiz' },
       { label: '&#127962; 60-sec foreclosure quiz', value: 'foreclosure quiz' },
       { label: '&#127970; 60-sec commercial quiz', value: 'commercial quiz' },
-      { label: '&#127794; 60-sec second-home quiz', value: 'second-home quiz' }
+      { label: '&#127794; 60-sec second-home quiz', value: 'second-home quiz' },
+      { label: '&#128106; 60-sec multigenerational quiz', value: 'multigenerational quiz' }
     ];
   }
 
@@ -1455,6 +1457,108 @@
     ]);
   }
 
+  /* ---------- 60-second multigenerational quiz (2026-12-19 nightly upgrade, hotel 11th-quiz pattern) ----------
+     Second demo with an ELEVENTH quiz (hotel got the first on 2026-12-18).
+     HONESTY (hard rule): Sofia NEVER invents prices, home values, sold stats,
+     listings, or promises of any kind — the quiz promises a personalized
+     multigenerational plan built around the visitor's household situation +
+     top priority, plus off-market multigenerational previews and an exact
+     written market snapshot AT THE CONSULTATION, nothing more. No zoning,
+     permit, tax, legal or financing claims either.
+     ROUTER AUDIT 2026-12-19: candidates were 'multigenerational quiz',
+     'inherited quiz', 'landlord quiz', 'military quiz', 'veteran quiz',
+     'divorce quiz', 'new-build quiz', 'probate quiz', 'cabin quiz',
+     'acreage quiz', 'fixer-upper quiz', 'retirement quiz'.
+     'multigenerational quiz' is cleanest: 'multigenerational' and
+     'multi-generational' appear NOWHERE else in this file or the landing
+     page (grep-verified 0/0) — no router keyword, no chip label, no copy,
+     not a Q1/Q2 chip of any prior quiz, no booking reason — so no earlier
+     branch can match the trigger phrase and bare 'multigenerational' /
+     'multi-generational' reach the graceful fallback. The Q1/Q2 chips
+     ('Parents moving in with us', 'Adult children moving back', 'Three
+     generations together', 'Planning ahead for family' / 'Separate
+     entrance', 'Two primary suites', 'Single-level living', 'Flexible
+     extra space') are likewise absent from every prior quiz. Rejected:
+     'inherited', 'landlord', 'military', 'veteran' and 'divorce' are also
+     absent (0/0) but narrower or sensitive-life-event segments;
+     multigenerational is the broader, positive, high-intent household
+     segment and was preferred in the audit order. 'new-build quiz'
+     ('new build' is live listings copy + landing-page copy);
+     'retirement quiz' ('Future retirement home' is a second-home Q2
+     chip); 'probate', 'cabin', 'acreage' and 'fixer-upper' appear only
+     in the 2026-12-14 audit comment above and stay banked.
+     The chip value 'multigenerational quiz' contains 'quiz', so the buyer
+     quiz's word-start 'quiz' match would hijack it (the 2026-10-20 'buy'
+     bug class) — hence the multigenerational trigger sits FIRST among
+     quiz triggers, before the second-home trigger AND the buyer quiz.
+     The 'multi-generational quiz' spelling rides the same trigger. Bare
+     'quiz' still starts the buyer quiz; bare 'multigenerational' reaches
+     the graceful fallback, never a quiz. */
+  var MULTIGEN_SITUATIONS = ['Parents moving in with us', 'Adult children moving back', 'Three generations together', 'Planning ahead for family'];
+  var MULTIGEN_PRIORITIES = ['Separate entrance', 'Two primary suites', 'Single-level living', 'Flexible extra space'];
+
+  function startMultigenerationalQuiz() {
+    S.mode = 'multigenerationalquiz'; S.step = 0; S.multigenerationalquiz = {};
+    return say('<b>&#128106; The 60-second multigenerational quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>multigenerational profile</b> &mdash; then ' + escapeHtml(BIZ.host) + ' puts together a <b>personalized multigenerational plan</b> built around your household situation and top priority &mdash; off-market multigenerational previews, plus an exact written market snapshot at the consultation. No spam, no guesswork.<br><br>' +
+      '<b>First: who will be living under one roof?</b>',
+      MULTIGEN_SITUATIONS.map(function (c) { return { label: c }; }));
+  }
+
+  function multigenerationalQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.multigenerationalquiz.situation = canonChoice(t, MULTIGEN_SITUATIONS); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.multigenerationalquiz.situation) + '</b>. &#128106;<br><br><b>And what matters most for everyone\'s comfort?</b>',
+        MULTIGEN_PRIORITIES.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.multigenerationalquiz.priority = canonChoice(t, MULTIGEN_PRIORITIES); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.multigenerationalquiz.priority) + '</b> it is. &#128106;<br><br><b>What&rsquo;s your name</b> for the multigenerational profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the multigenerational profile?');
+      }
+      S.multigenerationalquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your multigenerational plan to?');
+    }
+    if (S.step === 3) {
+      var digits = digitsOf(t);
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.multigenerationalquiz.phone = t;
+      return finishMultigenerationalQuiz();
+    }
+  }
+
+  function finishMultigenerationalQuiz() {
+    var q = S.multigenerationalquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Multigenerational quiz — qualified lead',
+      details: 'Situation ' + q.situation + ' · Priority ' + q.priority,
+      source: 'multigenerational quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.multigenerationalquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#128106;<br><br>Here&rsquo;s your multigenerational profile:' },
+      {
+        dash: [
+          ['Situation', q.situation],
+          ['Priority', q.priority]
+        ]
+      },
+      {
+        html: '<b>' + escapeHtml(BIZ.host) + '</b> will put together your <b>personalized multigenerational plan</b> built around <b>' + escapeHtml(q.situation) + '</b> with <b>' + escapeHtml(q.priority) + '</b> &mdash; off-market multigenerational previews, plus an exact written market snapshot at the consultation &mdash; and send it to your number. ' +
+          'No invented promises here &mdash; your plan is built around your household situation and top priority, and the consultation itself is where ' + escapeHtml(BIZ.host) + ' confirms the details with you. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1471,7 +1575,12 @@
     if (S.mode === 'foreclosurequiz') return foreclosureQuizStep(text);
     if (S.mode === 'commercialquiz') return commercialQuizStep(text);
     if (S.mode === 'secondhomequiz') return secondHomeQuizStep(text);
-    /* 60-sec second-home quiz trigger FIRST among quiz triggers (see audit above):
+    if (S.mode === 'multigenerationalquiz') return multigenerationalQuizStep(text);
+    /* 60-sec multigenerational quiz trigger FIRST among quiz triggers (see audit above):
+       before the second-home trigger AND the buyer quiz's word-start 'quiz'
+       match, which would otherwise hijack the 'multigenerational quiz' chip value. */
+    if (has(t, 'multigenerational quiz', 'multi-generational quiz')) return startMultigenerationalQuiz();
+    /* 60-sec second-home quiz trigger (multigenerational sits first; see audit above):
        before the commercial trigger AND the buyer quiz's word-start 'quiz'
        match, which would otherwise hijack the 'second-home quiz' chip value. */
     if (has(t, 'second-home quiz', 'second home quiz')) return startSecondHomeQuiz();
