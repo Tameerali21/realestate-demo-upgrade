@@ -151,7 +151,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz | commercialquiz | secondhomequiz | multigenerationalquiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | sellerquiz | prepquiz | relocquiz | investquiz | downsizingquiz | luxuryquiz | foreclosurequiz | commercialquiz | secondhomequiz | multigenerationalquiz | farmquiz
     step: 0,
     booking: {},
     ah: {},
@@ -165,6 +165,7 @@
     commercialquiz: {},
     secondhomequiz: {},
     multigenerationalquiz: {},
+    farmquiz: {},
     lastTopic: null
   };
 
@@ -367,7 +368,8 @@
       { label: '&#127962; 60-sec foreclosure quiz', value: 'foreclosure quiz' },
       { label: '&#127970; 60-sec commercial quiz', value: 'commercial quiz' },
       { label: '&#127794; 60-sec second-home quiz', value: 'second-home quiz' },
-      { label: '&#128106; 60-sec multigenerational quiz', value: 'multigenerational quiz' }
+      { label: '&#128106; 60-sec multigenerational quiz', value: 'multigenerational quiz' },
+      { label: '&#128668; 60-sec farm quiz', value: 'farm quiz' }
     ];
   }
 
@@ -1559,6 +1561,124 @@
     ]);
   }
 
+  /* ---------- 60-second farm quiz (2026-12-24 nightly upgrade, hotel 12th-quiz pattern) ----------
+     Second demo with a TWELFTH quiz (hotel got the first on 2026-12-23).
+     HONESTY (hard rule): Sofia NEVER invents prices, land values, sold stats,
+     availability, listings, or guarantees — the quiz promises a personalized
+     farm plan built around the visitor's preferred property type + plan for
+     the land, plus off-market farm previews and an exact written market
+     snapshot AT THE CONSULTATION, nothing more. No zoning, water-rights,
+     permit, tax, legal or financing claims either.
+     ROUTER AUDIT 2026-12-24: candidates were 'farm quiz', 'duplex quiz',
+     'golf quiz', 'historic quiz', 'walkable quiz', 'pet-friendly quiz',
+     'tiny quiz', 'off-grid quiz', 'modern quiz', 'cottage quiz',
+     'rural quiz', 'senior quiz', 'starter quiz', 'dream-home quiz',
+     'inherited quiz', 'landlord quiz', 'military quiz', 'veteran quiz',
+     'divorce quiz', 'probate quiz', 'cabin quiz', 'acreage quiz',
+     'fixer-upper quiz', 'new-build quiz', 'retirement quiz',
+     'waterfront quiz', 'condo quiz', 'staging quiz', 'townhouse quiz',
+     'rental quiz', 'adu quiz', 'ranch quiz', 'lake quiz', 'mountain quiz',
+     'school quiz', 'commute quiz'.
+     'farm quiz' is cleanest: 'farm' appears NOWHERE else in this file or
+     the landing page (grep-verified 0/0) — no router keyword, no chip
+     label, no copy, not a Q1/Q2 chip of any prior quiz, no booking
+     reason — so no earlier branch can match the trigger phrase and bare
+     'farm' reaches the graceful fallback. The Q1/Q2 chips ('Working
+     farm', 'Hobby farm', 'Farmhouse & land', 'Orchard or vineyard' /
+     'Farm it myself', 'Lease the land out', 'Family homestead', 'Hold
+     for the future') are likewise absent from every prior quiz. Farm and
+     land buyers are a distinct, high-intent segment for a Boise brokerage
+     that none of the 11 existing quizzes covers. Rejected: 'duplex'
+     (overlaps the investment quiz's rental-income angle and the
+     commercial quiz's 'Multi-family building' chip); 'golf' / 'historic'
+     / 'walkable' / 'pet-friendly' / 'tiny' / 'off-grid' / 'modern' /
+     'cottage' / 'rural' are also absent (0/0) but narrower lifestyle or
+     feature segments, and 'golf' implies golf-community listings the demo
+     never claims; 'senior' / 'starter' / 'dream-home' blur into the
+     downsizing and buyer/first-time flows; 'inherited', 'landlord',
+     'military', 'veteran' and 'divorce' are narrower or
+     sensitive-life-event segments; 'probate', 'cabin', 'acreage' and
+     'fixer-upper' appear only in prior audit comments and stay banked;
+     'new-build' ('new build' is live listings/landing copy);
+     'retirement' ('Future retirement home' is a second-home Q2 chip);
+     'waterfront' ('Waterfront home' is a luxury Q1 chip); 'condo' and
+     'townhouse' (seller/downsizing/luxury Q1 chips); 'staging' (live
+     selling/commission copy); 'rental' ('Rental income' is an investment
+     Q1 chip, live copy); 'adu' (only inside 'Adult children' copy);
+     'ranch' (live ranch-style copy throughout); 'lake' / 'mountain'
+     (second-home Q1 chips 'Lake house' / 'Mountain retreat'); 'school' /
+     'commute' (live relocation copy).
+     The chip value 'farm quiz' contains 'quiz', so the buyer quiz's
+     word-start 'quiz' match would hijack it (the 2026-10-20 'buy' bug
+     class) — hence the farm trigger sits FIRST among quiz triggers,
+     before the multigenerational trigger AND the buyer quiz. Bare 'quiz'
+     still starts the buyer quiz; bare 'farm' reaches the graceful
+     fallback, never a quiz. */
+  var FARM_PROPERTIES = ['Working farm', 'Hobby farm', 'Farmhouse & land', 'Orchard or vineyard'];
+  var FARM_PLANS = ['Farm it myself', 'Lease the land out', 'Family homestead', 'Hold for the future'];
+
+  function startFarmQuiz() {
+    S.mode = 'farmquiz'; S.step = 0; S.farmquiz = {};
+    return say('<b>&#128668; The 60-second farm quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>farm profile</b> &mdash; then ' + escapeHtml(BIZ.host) + ' puts together a <b>personalized farm plan</b> built around your preferred property type and your plan for the land &mdash; off-market farm previews, plus an exact written market snapshot at the consultation. No spam, no guesswork.<br><br>' +
+      '<b>First: what kind of farm property are you picturing?</b>',
+      FARM_PROPERTIES.map(function (c) { return { label: c }; }));
+  }
+
+  function farmQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.farmquiz.property = canonChoice(t, FARM_PROPERTIES); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.farmquiz.property) + '</b>. &#128668;<br><br><b>And what&rsquo;s your plan for the land?</b>',
+        FARM_PLANS.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.farmquiz.plan = canonChoice(t, FARM_PLANS); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.farmquiz.plan) + '</b> it is. &#128668;<br><br><b>What&rsquo;s your name</b> for the farm profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the farm profile?');
+      }
+      S.farmquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your farm plan to?');
+    }
+    if (S.step === 3) {
+      var digits = digitsOf(t);
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.farmquiz.phone = t;
+      return finishFarmQuiz();
+    }
+  }
+
+  function finishFarmQuiz() {
+    var q = S.farmquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Farm quiz — qualified lead',
+      details: 'Property ' + q.property + ' · Plan ' + q.plan,
+      source: 'farm quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.farmquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#128668;<br><br>Here&rsquo;s your farm profile:' },
+      {
+        dash: [
+          ['Property', q.property],
+          ['Plan', q.plan]
+        ]
+      },
+      {
+        html: '<b>' + escapeHtml(BIZ.host) + '</b> will put together your <b>personalized farm plan</b> built around <b>' + escapeHtml(q.property) + '</b> with a <b>' + escapeHtml(q.plan) + '</b> plan &mdash; off-market farm previews, plus an exact written market snapshot at the consultation &mdash; and send it to your number. ' +
+          'No invented promises here &mdash; your plan is built around your property type and your plan for the land, and the consultation itself is where ' + escapeHtml(BIZ.host) + ' confirms the details with you. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1576,7 +1696,12 @@
     if (S.mode === 'commercialquiz') return commercialQuizStep(text);
     if (S.mode === 'secondhomequiz') return secondHomeQuizStep(text);
     if (S.mode === 'multigenerationalquiz') return multigenerationalQuizStep(text);
-    /* 60-sec multigenerational quiz trigger FIRST among quiz triggers (see audit above):
+    if (S.mode === 'farmquiz') return farmQuizStep(text);
+    /* 60-sec farm quiz trigger FIRST among quiz triggers (see audit above):
+       before the multigenerational trigger AND the buyer quiz's word-start
+       'quiz' match, which would otherwise hijack the 'farm quiz' chip value. */
+    if (has(t, 'farm quiz')) return startFarmQuiz();
+    /* 60-sec multigenerational quiz trigger (farm sits first; see audit above):
        before the second-home trigger AND the buyer quiz's word-start 'quiz'
        match, which would otherwise hijack the 'multigenerational quiz' chip value. */
     if (has(t, 'multigenerational quiz', 'multi-generational quiz')) return startMultigenerationalQuiz();
